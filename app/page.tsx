@@ -16,7 +16,7 @@ export default function Home() {
         <div className="container mx-auto px-4 py-8">
           <div className="text-center mb-8">
             <h1 className="text-4xl md:text-6xl font-bold text-white mb-4 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
-              Web3 Todo
+              Todo - App
             </h1>
             <p className="text-lg text-gray-300 max-w-2xl mx-auto">
               Connect your Phantom wallet and manage your todos with blockchain-powered authentication

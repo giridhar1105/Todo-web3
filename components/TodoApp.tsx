@@ -146,7 +146,6 @@ export default function TodoApp({ walletAddress }: TodoAppProps) {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="bg-white/10 backdrop-blur-lg border-white/20">
           <CardContent className="flex items-center justify-between p-6">
