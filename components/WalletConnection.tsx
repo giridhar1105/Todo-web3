@@ -13,15 +13,17 @@ interface WalletConnectionProps {
   setWalletAddress: (address: string) => void;
 }
 
+interface PhantomProvider {
+  isPhantom?: boolean;
+  connect: () => Promise<{ publicKey: { toString: () => string } }>;
+  disconnect: () => Promise<void>;
+  on: (event: string, callback: (args?: any) => void) => void;
+  publicKey?: { toString: () => string };
+}
+
 declare global {
   interface Window {
-    solana?: {
-      isPhantom?: boolean;
-      connect: () => Promise<{ publicKey: { toString: () => string } }>;
-      disconnect: () => Promise<void>;
-      on: (event: string, callback: () => void) => void;
-      publicKey?: { toString: () => string };
-    };
+    solana?: PhantomProvider;
   }
 }
 
@@ -35,40 +37,74 @@ export default function WalletConnection({
   const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
-    checkWalletConnection();
-    
-    if (window.solana) {
-      window.solana.on('connect', () => {
+    waitForPhantom();
+
+    const solana = window.solana;
+    if (solana) {
+      solana.on('connect', () => {
         console.log('Wallet connected');
       });
-      
-      window.solana.on('disconnect', () => {
+
+      solana.on('disconnect', () => {
         handleDisconnect();
       });
+
+      solana.on('accountChanged', (publicKey: any) => {
+        if (publicKey) {
+          const address = publicKey.toString();
+          setWalletAddress(address);
+          fetchBalance(address);
+        } else {
+          handleDisconnect();
+        }
+      });
     }
+
+    // Optional: disconnect when user reloads or closes tab
+    const handleUnload = () => disconnectWallet();
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
   }, []);
 
-  const checkWalletConnection = async () => {
-    try {
-      if (window.solana && window.solana.isPhantom && window.solana.publicKey) {
-        const address = window.solana.publicKey.toString();
-        setWalletAddress(address);
-        setIsWalletConnected(true);
-        await fetchBalance(address);
+  const waitForPhantom = () => {
+    const interval = setInterval(() => {
+      if (window.solana?.isPhantom) {
+        clearInterval(interval);
+        if (window.solana?.publicKey) {
+          const address = window.solana.publicKey.toString();
+          setWalletAddress(address);
+          setIsWalletConnected(true);
+          fetchBalance(address);
+        }
       }
-    } catch (error) {
-      console.error('Error checking wallet connection:', error);
-    }
+    }, 100);
   };
 
   const fetchBalance = async (address: string) => {
     try {
-      // For demo purposes, we'll simulate balance fetching
-      // In a real app, you'd fetch from Solana RPC
-      const mockBalance = Math.random() * 10;
-      setBalance(mockBalance);
+      const response = await fetch('https://api.mainnet-beta.solana.com', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'getBalance',
+          params: [address],
+        }),
+      });
+
+      const data = await response.json();
+      const lamports = data?.result?.value;
+
+      if (lamports != null) {
+        const sol = lamports / 1_000_000_000;
+        setBalance(sol);
+      } else {
+        throw new Error('Invalid balance response');
+      }
     } catch (error) {
       console.error('Error fetching balance:', error);
+      toast.error('Failed to fetch wallet balance');
     }
   };
 
@@ -85,14 +121,13 @@ export default function WalletConnection({
     }
 
     setIsConnecting(true);
-
     try {
       const response = await window.solana.connect();
       const address = response.publicKey.toString();
       setWalletAddress(address);
       setIsWalletConnected(true);
       await fetchBalance(address);
-      
+
       toast.success('Wallet connected successfully!', {
         description: `Connected to ${address.slice(0, 8)}...${address.slice(-8)}`,
       });
